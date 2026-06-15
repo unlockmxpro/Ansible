@@ -1,0 +1,52 @@
+2026-06-13 11:05:04,671 p=404719 u=alopez n=ansible INFO| localhost | SUCCESS => {
+    "changed": false,
+    "ping": "pong"
+}
+2026-06-13 11:05:07,183 p=404719 u=alopez n=ansible ERROR| [ERROR]: Task failed: Data could not be sent to remote host "192.168.1.10". Make sure this host can be reached over ssh: ssh: connect to host 192.168.1.10 port 22: No route to host
+Origin: <adhoc 'ping' task>
+
+{'action': 'ping', 'args': {}, 'timeout': 0, 'async_val': 0, 'poll': 15}
+
+
+2026-06-13 11:05:07,185 p=404719 u=alopez n=ansible INFO| rhel9-server1 | UNREACHABLE! => {
+    "changed": false,
+    "msg": "Task failed: Data could not be sent to remote host \"192.168.1.10\". Make sure this host can be reached over ssh: ssh: connect to host 192.168.1.10 port 22: No route to host",
+    "unreachable": true
+}
+2026-06-13 11:05:14,143 p=404719 u=alopez n=ansible ERROR| [ERROR]: Task failed: Data could not be sent to remote host '10.0.0.50'. Make sure this host can be reached over SSH: [Errno 32] Broken pipe
+Origin: <adhoc 'ping' task>
+
+{'action': 'ping', 'args': {}, 'timeout': 0, 'async_val': 0, 'poll': 15}
+
+
+2026-06-13 11:05:14,144 p=404719 u=alopez n=ansible INFO| rhel10-server2 | UNREACHABLE! => {
+    "changed": false,
+    "msg": "Task failed: Data could not be sent to remote host '10.0.0.50'. Make sure this host can be reached over SSH: [Errno 32] Broken pipe",
+    "unreachable": true
+}
+2026-06-13 11:06:27,598 p=405339 u=alopez n=ansible WARNING| [WARNING]: Failed to parse inventory with 'yaml' plugin: YAML parsing failed: Did not find expected <document start>.
+
+Failed to parse inventory with 'yaml' plugin.
+
+<<< caused by >>>
+
+YAML parsing failed: Did not find expected <document start>.
+Origin: <inventory plugin 'yaml' with source '/home/alopez/ansible/inventory'>
+
+
+2026-06-13 11:06:27,599 p=405339 u=alopez n=ansible WARNING| [WARNING]: Failed to parse inventory with 'ini' plugin: Failed to parse inventory: Expected key=value host variable assignment, got: server
+
+Failed to parse inventory with 'ini' plugin.
+
+<<< caused by >>>
+
+Failed to parse inventory: Expected key=value host variable assignment, got: server
+Origin: /home/alopez/ansible/inventory
+
+
+2026-06-13 11:06:27,600 p=405339 u=alopez n=ansible WARNING| [WARNING]: Unable to parse /home/alopez/ansible/inventory as an inventory source
+
+2026-06-13 11:06:27,600 p=405339 u=alopez n=ansible WARNING| [WARNING]: No inventory was parsed, only implicit localhost is available
+
+2026-06-13 11:06:27,611 p=405339 u=alopez n=ansible WARNING| [WARNING]: provided hosts list is empty, only localhost is available. Note that the implicit localhost does not match 'all'
+

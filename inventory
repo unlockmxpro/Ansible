@@ -1,0 +1,13 @@
+[all:vars]
+ansible_python_interpreter=/usr/bin/python3
+
+[servers]
+localhost ansible_connection=local
+
+# Example remote RHEL hosts
+ubuntu server ansible_host=192.168.1.93
+rhel10-server2 ansible_host=10.0.0.50
+
+# Group for STIG targets
+[stig_targets:children]
+servers
