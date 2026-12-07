@@ -1,0 +1,23 @@
+---
+- name: Point Windows DNS to Pi-hole
+  hosts: all
+  vars:
+    pihole_ip: 192.168.1.211
+  tasks:
+    - name: Set DNS servers on all adapters
+      ansible.windows.win_dns_client:
+        adapter_names: "*"
+        ipv4_addresses:
+          - "{{ pihole_ip }}"
+        ipv6_addresses: []
+
+    - name: Flush DNS cache
+      ansible.windows.win_shell: ipconfig /flushdns
+
+    - name: Show current DNS
+      ansible.windows.win_shell: Get-DnsClientServerAddress -AddressFamily IPv4 | Select-Object -Property InterfaceAlias, ServerAddresses | Format-Table -AutoSize
+      register: dns_info
+
+    - name: Display DNS settings
+      ansible.builtin.debug:
+        var: dns_info.stdout_lines
