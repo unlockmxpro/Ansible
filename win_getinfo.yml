@@ -1,0 +1,11 @@
+---
+- name: Gather Windows info
+  hosts: all
+  tasks:
+    - name: Get basic facts
+      ansible.windows.win_shell: systeminfo
+      register: sysinfo
+
+    - name: Show results
+      ansible.builtin.debug:
+        var: sysinfo.stdout_lines
