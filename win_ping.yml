@@ -1,0 +1,7 @@
+---
+- name: Windows connectivity test
+  hosts: all
+  gather_facts: false
+  tasks:
+    - name: Ping Windows hosts
+      ansible.windows.win_ping:
