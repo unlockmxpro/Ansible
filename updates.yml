@@ -20,8 +20,6 @@
       when: ansible_os_family == "Debian"
 
     - name: Update Arch (pacman)
-      ansible.builtin.pacman:
-        name: "*"
-        state: latest
-        update_cache: true
+      ansible.builtin.command: pacman -Syu --noconfirm
       when: ansible_os_family == "Archlinux"
+      changed_when: true
