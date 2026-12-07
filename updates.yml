@@ -1,0 +1,27 @@
+---
+- name: Update systems
+  hosts: all
+  become: true
+  gather_facts: true
+
+  tasks:
+    - name: Update RHEL / Fedora (dnf)
+      ansible.builtin.dnf:
+        name: "*"
+        state: latest
+        update_cache: true
+      when: ansible_os_family == "RedHat"
+
+    - name: Update Ubuntu / Debian (apt)
+      ansible.builtin.apt:
+        name: "*"
+        state: latest
+        update_cache: true
+      when: ansible_os_family == "Debian"
+
+    - name: Update Arch (pacman)
+      ansible.builtin.pacman:
+        name: "*"
+        state: latest
+        update_cache: true
+      when: ansible_os_family == "Archlinux"
