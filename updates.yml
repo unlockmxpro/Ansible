@@ -4,12 +4,12 @@
   gather_facts: true
   tasks:
     - name: Update RHEL / Fedora / CentOS (dnf)
-      ansible.builtin.shell: /usr/bin/dnf upgrade -y
-      args:
-        executable: /bin/bash
+      ansible.builtin.dnf:
+        name: "*"
+        state: latest
+        update_cache: true
       when: ansible_os_family == "RedHat"
       register: dnf_result
-      changed_when: "'Nothing to do' not in dnf_result.stdout"
 
     - name: Update Ubuntu / Debian (apt)
       ansible.builtin.apt:
@@ -30,7 +30,7 @@
 
     - name: Show RHEL update results
       ansible.builtin.debug:
-        msg: "{{ dnf_result.stdout_lines }}"
+        msg: "{{ dnf_result.results | default([]) | map(attribute='item') | list if (dnf_result.results is defined and dnf_result.results | length > 0) else ['No packages updated'] }}"
       when: ansible_os_family == "RedHat" and dnf_result is defined
 
     - name: Show Debian/Ubuntu update results
@@ -40,7 +40,7 @@
 
     - name: Show Arch update results
       ansible.builtin.debug:
-        msg: "{{ pacman_result.stdout_lines }}"
+        msg: "{{ pacman_result.stdout_lines | default([]) }}"
       when: ansible_os_family == "Archlinux" and pacman_result is defined
 
     - name: Check if reboot is required (RHEL)
