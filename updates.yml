@@ -2,13 +2,16 @@
 - name: Update systems
   hosts: all
   gather_facts: true
+  vars:
+    ansible_python_interpreter: "{{ '/usr/libexec/platform-python' if ansible_os_family == 'RedHat' else '/usr/bin/python3' }}"
   tasks:
     - name: Update RHEL / Fedora / CentOS (dnf)
-      ansible.builtin.dnf:
-        name: "*"
-        state: latest
-        update_cache: true
+      ansible.builtin.shell: dnf upgrade -y
+      args:
+        executable: /bin/bash
       when: ansible_os_family == "RedHat"
+      register: dnf_result
+      changed_when: "'Nothing to do' not in dnf_result.stdout"
 
     - name: Update Ubuntu / Debian (apt)
       ansible.builtin.apt:
