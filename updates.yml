@@ -2,8 +2,6 @@
 - name: Update systems
   hosts: all
   gather_facts: true
-  vars:
-    ansible_python_interpreter: "{{ '/usr/libexec/platform-python' if ansible_os_family == 'RedHat' else '/usr/bin/python3' }}"
   tasks:
     - name: Update RHEL / Fedora / CentOS (dnf)
       ansible.builtin.shell: dnf upgrade -y
