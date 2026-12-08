@@ -9,18 +9,17 @@
         echo "ID: $(id)"
         echo "PWD: $(pwd)"
         echo "PATH: $PATH"
-        echo "--- /usr/bin/dnf* ---"
-        ls -l /usr/bin/dnf* 2>&1 || true
-        echo "--- which ---"
-        which dnf 2>&1 || true
+        echo "--- package manager ---"
+        ls -l /usr/bin/dnf* /usr/bin/pacman /usr/bin/apt 2>&1 || true
         echo "--- python ---"
         /usr/bin/python3 --version 2>&1 || true
         echo "--- hostname ---"
-        hostname -f
+        (hostname -f || hostname || true)
       args:
         executable: /bin/bash
       register: diag
       changed_when: false
+      failed_when: false
 
     - name: Show diagnosis
       ansible.builtin.debug:
