@@ -1,4 +1,26 @@
 ---
+- name: Diagnose Ansible environment on rhelserver01
+  ansible.builtin.shell: |
+    echo "USER: $(whoami)"
+    echo "ID: $(id)"
+    echo "PWD: $(pwd)"
+    echo "PATH: $PATH"
+    echo "--- /usr/bin/dnf* ---"
+    ls -l /usr/bin/dnf* 2>&1 || true
+    echo "--- which ---"
+    which dnf 2>&1 || true
+    echo "--- python ---"
+    /usr/bin/python3 --version 2>&1 || true
+    echo "--- hostname ---"
+    hostname -f
+  args:
+    executable: /bin/bash
+  register: diag
+  changed_when: false
+
+- name: Show diagnosis
+  ansible.builtin.debug:
+    msg: "{{ diag.stdout_lines }}"
 - name: Update systems
   hosts: all
   gather_facts: true
