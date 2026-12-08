@@ -1,27 +1,25 @@
 ---
 - name: Update systems
   hosts: all
-  become: true
   gather_facts: true
-
   tasks:
-    - name: Update RHEL / Fedora (dnf)
+    - name: Update RHEL / Fedora / CentOS (dnf)
       ansible.builtin.dnf:
         name: "*"
         state: latest
         update_cache: true
-      when: 
-        - ansible_os_family == "RedHat"
-        - ansible_connection != "local"   # skip the AAP host
+      when: ansible_os_family == "RedHat"
 
     - name: Update Ubuntu / Debian (apt)
       ansible.builtin.apt:
         name: "*"
         state: latest
         update_cache: true
+        cache_valid_time: 0
       when: ansible_os_family == "Debian"
 
     - name: Update Arch (pacman)
-      ansible.builtin.command: pacman -Syu --noconfirm
+      community.general.pacman:
+        update_cache: true
+        upgrade: true
       when: ansible_os_family == "Archlinux"
-      changed_when: true
