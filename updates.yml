@@ -19,7 +19,8 @@
       when: ansible_os_family == "Debian"
 
     - name: Update Arch (pacman)
-      community.general.pacman:
-        update_cache: true
-        upgrade: true
+      ansible.builtin.shell: pacman -Syu --noconfirm
+      args:
+        executable: /bin/bash
       when: ansible_os_family == "Archlinux"
+      changed_when: true
