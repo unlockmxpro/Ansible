@@ -4,7 +4,7 @@
   gather_facts: true
   tasks:
     - name: Update RHEL / Fedora / CentOS (dnf)
-      ansible.builtin.shell: dnf upgrade -y
+      ansible.builtin.shell: /usr/bin/dnf upgrade -y
       args:
         executable: /bin/bash
       when: ansible_os_family == "RedHat"
@@ -18,10 +18,54 @@
         update_cache: true
         cache_valid_time: 0
       when: ansible_os_family == "Debian"
+      register: apt_result
 
     - name: Update Arch (pacman)
-      ansible.builtin.shell: pacman -Syu --noconfirm
+      ansible.builtin.shell: /usr/bin/pacman -Syu --noconfirm
       args:
         executable: /bin/bash
       when: ansible_os_family == "Archlinux"
+      register: pacman_result
       changed_when: true
+
+    - name: Show RHEL update results
+      ansible.builtin.debug:
+        msg: "{{ dnf_result.stdout_lines }}"
+      when: ansible_os_family == "RedHat" and dnf_result is defined
+
+    - name: Show Debian/Ubuntu update results
+      ansible.builtin.debug:
+        msg: "{{ apt_result.stdout_lines | default([]) }}"
+      when: ansible_os_family == "Debian" and apt_result is defined
+
+    - name: Show Arch update results
+      ansible.builtin.debug:
+        msg: "{{ pacman_result.stdout_lines }}"
+      when: ansible_os_family == "Archlinux" and pacman_result is defined
+
+    - name: Check if reboot is required (RHEL)
+      ansible.builtin.shell: /usr/bin/needs-restarting -r || true
+      args:
+        executable: /bin/bash
+      when: ansible_os_family == "RedHat"
+      register: reboot_rhel
+      changed_when: false
+      failed_when: false
+
+    - name: Check if reboot is required (Debian/Ubuntu)
+      ansible.builtin.stat:
+        path: /var/run/reboot-required
+      when: ansible_os_family == "Debian"
+      register: reboot_debian
+
+    - name: Report reboot status
+      ansible.builtin.debug:
+        msg: >-
+          {{
+            'Reboot required' if
+              (ansible_os_family == 'RedHat' and reboot_rhel.rc == 1) or
+              (ansible_os_family == 'Debian' and reboot_debian.stat.exists | default(false))
+            else
+              'No reboot required'
+          }}
+      when: ansible_os_family in ['RedHat', 'Debian']
