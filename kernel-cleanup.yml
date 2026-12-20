@@ -1,0 +1,207 @@
+---
+# kernel-cleanup.yml
+# Keep the running (newest) kernel + one fallback on RHEL 10, Fedora and Ubuntu.
+#
+# 1) PREVIEW (default, removes nothing - read the list):
+#      ansible-playbook -i inventory.ini kernel-cleanup.yml
+#
+# 2) APPLY (removes the kernels shown in preview):
+#      ansible-playbook -i inventory.ini kernel-cleanup.yml -e apply=true
+#
+# Optional:
+#   -e reboot_if_needed=true   reboot hosts that are NOT running the newest
+#                              kernel first (otherwise they are skipped)
+#   --limit rhelserver01       run against one host
+#   -e target=<group>          inventory group to run on (default: linux)
+
+- name: Remove old kernels (keep running + 1 fallback)
+  hosts: "{{ target | default('linux') }}"
+  become: true
+  gather_facts: true
+
+  vars:
+    apply: false
+    reboot_if_needed: false
+    keep_kernels: 2   # running kernel + 1 fallback
+
+  tasks:
+    # ------------------------------------------------------------------
+    # Supported OS check
+    # ------------------------------------------------------------------
+    - name: Skip unsupported distributions
+      ansible.builtin.meta: end_host
+      when: ansible_os_family not in ['RedHat', 'Debian']
+
+    # ------------------------------------------------------------------
+    # Find running vs newest installed kernel
+    # ------------------------------------------------------------------
+    - name: Get running kernel
+      ansible.builtin.command: uname -r
+      register: running_kernel
+      changed_when: false
+
+    - name: Get installed kernels (RHEL/Fedora)
+      ansible.builtin.shell: |
+        set -o pipefail
+        rpm -q kernel-core --qf '%{VERSION}-%{RELEASE}.%{ARCH}\n' | sort -V
+      args:
+        executable: /bin/bash
+      register: installed_rpm
+      changed_when: false
+      when: ansible_os_family == 'RedHat'
+
+    - name: Get installed kernels (Ubuntu)
+      ansible.builtin.shell: |
+        set -o pipefail
+        ls /boot/vmlinuz-* 2>/dev/null | sed 's|/boot/vmlinuz-||' | grep -v -E '\.old$' | sort -V
+      args:
+        executable: /bin/bash
+      register: installed_deb
+      changed_when: false
+      when: ansible_os_family == 'Debian'
+
+    - name: Set kernel facts
+      ansible.builtin.set_fact:
+        kernels_installed: "{{ (installed_rpm.stdout_lines if ansible_os_family == 'RedHat' else installed_deb.stdout_lines) | default([]) }}"
+        kernel_running: "{{ running_kernel.stdout | trim }}"
+
+    - name: Set newest kernel fact
+      ansible.builtin.set_fact:
+        kernel_newest: "{{ kernels_installed | last }}"
+        on_newest: "{{ (kernels_installed | last) == kernel_running }}"
+
+    - name: Show kernel status
+      ansible.builtin.debug:
+        msg:
+          - "Running : {{ kernel_running }}"
+          - "Newest  : {{ kernel_newest }}"
+          - "Installed ({{ kernels_installed | length }}): {{ kernels_installed | join(', ') }}"
+          - "{{ 'OK - running newest kernel' if on_newest else 'NOT running newest kernel - reboot needed first' }}"
+
+    # ------------------------------------------------------------------
+    # Reboot into the newest kernel (only if asked), otherwise skip host
+    # ------------------------------------------------------------------
+    - name: Reboot into newest kernel
+      ansible.builtin.reboot:
+        reboot_timeout: 900
+        msg: "Ansible: rebooting into newest kernel before cleanup"
+      when:
+        - not on_newest
+        - reboot_if_needed | bool
+        - apply | bool
+
+    - name: Re-check running kernel after reboot
+      ansible.builtin.command: uname -r
+      register: running_after
+      changed_when: false
+      when:
+        - not on_newest
+        - reboot_if_needed | bool
+        - apply | bool
+
+    - name: Update running kernel fact after reboot
+      ansible.builtin.set_fact:
+        kernel_running: "{{ running_after.stdout | trim }}"
+        on_newest: "{{ (running_after.stdout | trim) == kernel_newest }}"
+      when: running_after is not skipped and running_after.stdout is defined
+
+    - name: Stop here if not on the newest kernel
+      ansible.builtin.meta: end_host
+      when: not on_newest
+
+    # ------------------------------------------------------------------
+    # RHEL / Fedora
+    # ------------------------------------------------------------------
+    - name: List old kernel packages to remove (RHEL/Fedora)
+      ansible.builtin.shell: |
+        set -o pipefail
+        dnf repoquery --installonly --latest-limit=-{{ keep_kernels }} -q 2>/dev/null \
+          | grep -v -F "{{ kernel_running }}" || true
+      args:
+        executable: /bin/bash
+      register: rpm_remove
+      changed_when: false
+      when: ansible_os_family == 'RedHat'
+
+    - name: Packages that WILL be removed (RHEL/Fedora)
+      ansible.builtin.debug:
+        msg: "{{ rpm_remove.stdout_lines if rpm_remove.stdout_lines else ['Nothing to remove'] }}"
+      when: ansible_os_family == 'RedHat'
+
+    - name: Remove old kernels (RHEL/Fedora)
+      ansible.builtin.dnf:
+        name: "{{ rpm_remove.stdout_lines }}"
+        state: absent
+      when:
+        - ansible_os_family == 'RedHat'
+        - apply | bool
+        - rpm_remove.stdout_lines | length > 0
+
+    - name: Cap future kernels at {{ keep_kernels }} (RHEL/Fedora)
+      ansible.builtin.lineinfile:
+        path: /etc/dnf/dnf.conf
+        regexp: '^\s*installonly_limit\s*='
+        line: "installonly_limit={{ keep_kernels }}"
+        insertafter: '^\[main\]'
+        backup: true
+      when:
+        - ansible_os_family == 'RedHat'
+        - apply | bool
+
+    # ------------------------------------------------------------------
+    # Ubuntu
+    # ------------------------------------------------------------------
+    - name: Preview apt autoremove (Ubuntu)
+      ansible.builtin.shell: |
+        set -o pipefail
+        apt-get -s autoremove --purge | awk '/^Purg/ {print $2}'
+      args:
+        executable: /bin/bash
+      register: apt_preview
+      changed_when: false
+      when: ansible_os_family == 'Debian'
+
+    - name: Packages that WILL be removed (Ubuntu)
+      ansible.builtin.debug:
+        msg: "{{ apt_preview.stdout_lines if apt_preview.stdout_lines else ['Nothing to remove'] }}"
+      when: ansible_os_family == 'Debian'
+
+    - name: Safety check - never purge the running kernel (Ubuntu)
+      ansible.builtin.assert:
+        that:
+          - apt_preview.stdout_lines | select('search', kernel_running) | list | length == 0
+        fail_msg: "apt autoremove would remove the running kernel {{ kernel_running }} - aborting this host"
+      when: ansible_os_family == 'Debian'
+
+    - name: Run apt autoremove --purge (Ubuntu)
+      ansible.builtin.apt:
+        autoremove: true
+        purge: true
+      when:
+        - ansible_os_family == 'Debian'
+        - apply | bool
+        - apt_preview.stdout_lines | length > 0
+
+    # ------------------------------------------------------------------
+    # Verify
+    # ------------------------------------------------------------------
+    - name: Count kernels after cleanup (RHEL/Fedora)
+      ansible.builtin.command: rpm -q kernel-core --qf '%{VERSION}-%{RELEASE}.%{ARCH}\n'
+      register: after_rpm
+      changed_when: false
+      when: ansible_os_family == 'RedHat' and apply | bool
+
+    - name: Count kernels after cleanup (Ubuntu)
+      ansible.builtin.shell: ls /boot/vmlinuz-* | sed 's|/boot/vmlinuz-||' | grep -v -E '\.old$'
+      register: after_deb
+      changed_when: false
+      when: ansible_os_family == 'Debian' and apply | bool
+
+    - name: Result
+      vars:
+        remaining: "{{ (after_rpm.stdout_lines if ansible_os_family == 'RedHat' else after_deb.stdout_lines) | default([]) }}"
+      ansible.builtin.debug:
+        msg:
+          - "Kernels remaining ({{ remaining | length }}): {{ remaining | join(', ') }}"
+          - "{{ 'DONE - running + fallback only' if remaining | length <= keep_kernels else 'CHECK - more than ' ~ keep_kernels ~ ' kernels remain' }}"
+      when: apply | bool
