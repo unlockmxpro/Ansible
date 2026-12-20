@@ -15,7 +15,7 @@
 #   -e target=<group>          inventory group to run on (default: linux)
 
 - name: Remove old kernels (keep running + 1 fallback)
-  hosts: "{{ target | default('linux') }}"
+  hosts: all
   become: true
   gather_facts: true
 
