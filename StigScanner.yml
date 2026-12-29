@@ -1,6 +1,6 @@
 ---
 - name: Run DISA STIG OpenSCAP Benchmarks on RHEL 10 and Ubuntu
-  hosts: linux_servers
+  hosts: all
   become: true
   vars:
     # Network share mounted on your Ansible control node
