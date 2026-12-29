@@ -1,0 +1,112 @@
+---
+- name: Run DISA STIG OpenSCAP Benchmarks on RHEL 10 and Ubuntu
+  hosts: linux_servers
+  become: true
+  vars:
+    # Network share mounted on your Ansible control node
+    share_dir: "/mnt/lopezstg/stigs/stig_results/{{ ansible_date_time.date }}"
+    ssg_version: "0.1.83"
+    scap_profile: "xccdf_org.ssgproject.content_profile_stig"
+
+  tasks:
+    - name: Create dated output folder on control node network share
+      ansible.builtin.file:
+        path: "{{ share_dir }}"
+        state: directory
+        mode: "0755"
+      delegate_to: localhost
+      run_once: true
+
+    # --- Package Installation ---
+    - name: Install OpenSCAP and SCAP Security Guide on RHEL 10
+      ansible.builtin.dnf:
+        name:
+          - openscap-scanner
+          - scap-security-guide
+        state: present
+      when: ansible_os_family == "RedHat"
+
+    - name: Install OpenSCAP packages on Ubuntu
+      ansible.builtin.apt:
+        name:
+          - openscap-scanner
+          - ssg-base
+          - ssg-debderived
+          - unzip
+        state: present
+        update_cache: true
+      when: ansible_distribution == "Ubuntu"
+
+    # --- Datastream Resolution ---
+    - name: Set RHEL 10 datastream path
+      ansible.builtin.set_fact:
+        scap_ds: "/usr/share/xml/scap/ssg/content/ssg-rhel10-ds.xml"
+      when: ansible_distribution == "RedHat" and ansible_distribution_major_version == "10"
+
+    - name: Check if native Ubuntu datastream exists
+      ansible.builtin.stat:
+        path: "/usr/share/xml/scap/ssg/content/ssg-ubuntu{{ ansible_distribution_version | replace('.', '') }}-ds.xml"
+      register: native_ubuntu_ds
+      when: ansible_distribution == "Ubuntu"
+
+    - name: Use native Ubuntu datastream if present (e.g., 22.04)
+      ansible.builtin.set_fact:
+        scap_ds: "/usr/share/xml/scap/ssg/content/ssg-ubuntu{{ ansible_distribution_version | replace('.', '') }}-ds.xml"
+      when:
+        - ansible_distribution == "Ubuntu"
+        - native_ubuntu_ds.stat.exists
+
+    - name: Download upstream ComplianceAsCode content for Ubuntu 24.04+
+      when:
+        - ansible_distribution == "Ubuntu"
+        - not native_ubuntu_ds.stat.exists
+      block:
+        - name: Ensure /opt/ssg directory exists
+          ansible.builtin.file:
+            path: /opt/ssg
+            state: directory
+            mode: "0755"
+
+        - name: Download and extract SCAP Security Guide {{ ssg_version }}
+          ansible.builtin.unarchive:
+            src: "https://github.com/ComplianceAsCode/content/releases/download/v{{ ssg_version }}/scap-security-guide-{{ ssg_version }}.zip"
+            dest: /opt/ssg
+            remote_src: true
+            creates: "/opt/ssg/scap-security-guide-{{ ssg_version }}/ssg-ubuntu2404-ds.xml"
+
+        - name: Set upstream Ubuntu 24.04 datastream path
+          ansible.builtin.set_fact:
+            scap_ds: "/opt/ssg/scap-security-guide-{{ ssg_version }}/ssg-ubuntu2404-ds.xml"
+
+    # --- Execute Scan & Collect Results ---
+    - name: Run OpenSCAP DISA STIG evaluation
+      ansible.builtin.command: >
+        oscap xccdf eval
+        --profile {{ scap_profile }}
+        --results /tmp/{{ inventory_hostname }}-stig-results.xml
+        --report /tmp/{{ inventory_hostname }}-stig-report.html
+        {{ scap_ds }}
+      register: oscap_run
+      failed_when: oscap_run.rc not in [0, 2]
+      changed_when: false
+
+    - name: Copy XCCDF XML results to network share
+      ansible.builtin.fetch:
+        src: "/tmp/{{ inventory_hostname }}-stig-results.xml"
+        dest: "{{ share_dir }}/{{ inventory_hostname }}-stig-results.xml"
+        flat: true
+
+    - name: Copy HTML report to network share
+      ansible.builtin.fetch:
+        src: "/tmp/{{ inventory_hostname }}-stig-report.html"
+        dest: "{{ share_dir }}/{{ inventory_hostname }}-stig-report.html"
+        flat: true
+
+    - name: Remove temporary scan files from target server
+      ansible.builtin.file:
+        path: "{{ item }}"
+        state: absent
+      loop:
+        - "/tmp/{{ inventory_hostname }}-stig-results.xml"
+        - "/tmp/{{ inventory_hostname }}-stig-report.html"
+
