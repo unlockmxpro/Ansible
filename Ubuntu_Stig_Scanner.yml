@@ -1,0 +1,79 @@
+---
+- name: OpenSCAP STIG-compatible scan for Ubuntu
+  hosts: ubuntu_servers
+  become: true
+  gather_facts: true
+
+  vars:
+    ssg_version: "0.1.83"          # update if needed; or leave and let the task detect latest
+    results_dir: "/mnt/lopezstg/Armando/stigs/Ubuntu"
+    # Change this if oscap info shows a different profile ID
+    scan_profile: "xccdf_org.ssgproject.content_profile_cis_level1_server"
+
+  tasks:
+    - name: Install OpenSCAP packages
+      apt:
+        name:
+          - openscap-scanner
+          - openscap-utils
+          - wget
+          - unzip
+        state: present
+        update_cache: true
+
+    - name: Create results directory
+      file:
+        path: "{{ results_dir }}"
+        state: directory
+        mode: "0755"
+
+    - name: Download SCAP Security Guide content
+      get_url:
+        url: "https://github.com/ComplianceAsCode/content/releases/download/v{{ ssg_version }}/scap-security-guide-{{ ssg_version }}.zip"
+        dest: "/tmp/scap-security-guide-{{ ssg_version }}.zip"
+        mode: "0644"
+
+    - name: Extract SCAP content
+      unarchive:
+        src: "/tmp/scap-security-guide-{{ ssg_version }}.zip"
+        dest: "/opt"
+        remote_src: true
+        creates: "/opt/scap-security-guide-{{ ssg_version }}"
+
+    - name: Symlink current SSG
+      file:
+        src: "/opt/scap-security-guide-{{ ssg_version }}"
+        dest: "/opt/ssg/current"
+        state: link
+        force: true
+
+    - name: Ensure Ubuntu 26.04 datastream exists
+      stat:
+        path: "/opt/ssg/current/ssg-ubuntu2604-ds.xml"
+      register: ds_stat
+
+    - name: Fail if datastream missing
+      fail:
+        msg: "ssg-ubuntu2604-ds.xml not found. Check SSG version or content."
+      when: not ds_stat.stat.exists
+
+    - name: Run OpenSCAP scan (read-only)
+      command: >
+        oscap xccdf eval
+        --profile {{ scan_profile }}
+        --stig-viewer {{ results_dir }}/{{ inventory_hostname }}-stig-results.xml
+        --results {{ results_dir }}/{{ inventory_hostname }}-xccdf.xml
+        /opt/ssg/current/ssg-ubuntu2604-ds.xml
+      args:
+        creates: "{{ results_dir }}/{{ inventory_hostname }}-stig-results.xml"
+      register: scan_result
+      changed_when: scan_result.rc == 0
+      failed_when: scan_result.rc not in [0, 2]   # 2 = some rules failed, which is normal
+
+    - name: Show result file locations
+      debug:
+        msg: >
+          Results written to
+          {{ results_dir }}/{{ inventory_hostname }}-stig-results.xml
+          and
+          {{ results_dir }}/{{ inventory_hostname }}-xccdf.xml
