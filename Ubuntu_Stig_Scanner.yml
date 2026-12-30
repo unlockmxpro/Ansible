@@ -1,17 +1,17 @@
 ---
-- name: OpenSCAP STIG-compatible scan for Ubuntu
+- name: OpenSCAP STIG-compatible scan for Ubuntu and Fedora
   hosts: all
   become: true
   gather_facts: true
 
   vars:
-    ssg_version: "0.1.83"          # update if needed; or leave and let the task detect latest
-    results_dir: "/mnt/lopezstg/Armando/stigs/Ubuntu"
-    # Change this if oscap info shows a different profile ID
+    ssg_version: "0.1.83"
+    results_dir: "/mnt/lopezstg/Armando/stigs/{{ ansible_distribution }}"
+    # Profile used for both; adjust per OS if needed
     scan_profile: "xccdf_org.ssgproject.content_profile_cis_level1_server"
 
   tasks:
-    - name: Install OpenSCAP packages
+    - name: Install OpenSCAP on Ubuntu
       apt:
         name:
           - openscap-scanner
@@ -20,6 +20,17 @@
           - unzip
         state: present
         update_cache: true
+      when: ansible_distribution == "Ubuntu"
+
+    - name: Install OpenSCAP on Fedora
+      dnf:
+        name:
+          - openscap-scanner
+          - openscap-utils
+          - wget
+          - unzip
+        state: present
+      when: ansible_distribution == "Fedora"
 
     - name: Create results directory
       file:
@@ -40,6 +51,12 @@
         remote_src: true
         creates: "/opt/scap-security-guide-{{ ssg_version }}"
 
+    - name: Create /opt/ssg directory
+      file:
+        path: "/opt/ssg"
+        state: directory
+        mode: "0755"
+
     - name: Symlink current SSG
       file:
         src: "/opt/scap-security-guide-{{ ssg_version }}"
@@ -47,14 +64,24 @@
         state: link
         force: true
 
-    - name: Ensure Ubuntu 26.04 datastream exists
+    - name: Set datastream path for Ubuntu
+      set_fact:
+        ds_path: "/opt/ssg/current/ssg-ubuntu2604-ds.xml"
+      when: ansible_distribution == "Ubuntu"
+
+    - name: Set datastream path for Fedora
+      set_fact:
+        ds_path: "/opt/ssg/current/ssg-fedora-ds.xml"
+      when: ansible_distribution == "Fedora"
+
+    - name: Ensure datastream exists
       stat:
-        path: "/opt/ssg/current/ssg-ubuntu2604-ds.xml"
+        path: "{{ ds_path }}"
       register: ds_stat
 
     - name: Fail if datastream missing
       fail:
-        msg: "ssg-ubuntu2604-ds.xml not found. Check SSG version or content."
+        msg: "{{ ds_path }} not found. Check SSG version or content."
       when: not ds_stat.stat.exists
 
     - name: Run OpenSCAP scan (read-only)
@@ -63,12 +90,12 @@
         --profile {{ scan_profile }}
         --stig-viewer {{ results_dir }}/{{ inventory_hostname }}-stig-results.xml
         --results {{ results_dir }}/{{ inventory_hostname }}-xccdf.xml
-        /opt/ssg/current/ssg-ubuntu2604-ds.xml
+        {{ ds_path }}
       args:
         creates: "{{ results_dir }}/{{ inventory_hostname }}-stig-results.xml"
       register: scan_result
       changed_when: scan_result.rc == 0
-      failed_when: scan_result.rc not in [0, 2]   # 2 = some rules failed, which is normal
+      failed_when: scan_result.rc not in [0, 2]
 
     - name: Show result file locations
       debug:
