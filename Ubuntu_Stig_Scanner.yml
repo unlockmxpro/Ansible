@@ -67,7 +67,7 @@
 
     - name: Set datastream path for Ubuntu
       set_fact:
-        ds_path: "/opt/ssg/current/ssg-ubuntu2604-ds.xml"
+        ds_path: "/opt/ssg/current/ssg-ubuntu2404-ds.xml"
       when: ansible_distribution == "Ubuntu"
 
     - name: Set datastream path for Fedora
