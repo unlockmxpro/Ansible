@@ -39,10 +39,11 @@
         mode: "0755"
 
     - name: Download SCAP Security Guide content
-      get_url:
-        url: "https://github.com/ComplianceAsCode/content/releases/download/v{{ ssg_version }}/scap-security-guide-{{ ssg_version }}.zip"
-        dest: "/tmp/scap-security-guide-{{ ssg_version }}.zip"
-        mode: "0644"
+      command: >
+        wget -q -O /tmp/scap-security-guide-{{ ssg_version }}.zip
+        https://github.com/ComplianceAsCode/content/releases/download/v{{ ssg_version }}/scap-security-guide-{{ ssg_version }}.zip
+      args:
+        creates: "/tmp/scap-security-guide-{{ ssg_version }}.zip"
 
     - name: Extract SCAP content
       unarchive:
