@@ -1,6 +1,6 @@
 ---
 - name: OpenSCAP STIG-compatible scan for Ubuntu
-  hosts: ubuntu_servers
+  hosts: all
   become: true
   gather_facts: true
 
